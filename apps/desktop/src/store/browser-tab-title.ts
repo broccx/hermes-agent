@@ -1,9 +1,12 @@
 /**
- * The browser tab title of the browser-hosted Desktop (Webapp).
+ * The session-status title of the Desktop: the Webapp's browser tab and each
+ * native OS window (Electron mirrors `document.title` into the window title —
+ * taskbar, Alt-Tab and window lists label every window by its focused session).
  *
- * In a browser the tab strip is the one surface that stays visible while the
- * user is in another tab or app, so the title carries the same signals the
- * sidebar dots and titlebar badge do, ahead of the focused session's name:
+ * In a browser the tab strip, and natively the OS window title, is the surface
+ * that stays visible while the user is in another tab or app, so the title
+ * carries the same signals the sidebar dots and titlebar badge do, ahead of the
+ * focused session's name:
  *
  *   (2) ⚠ Fix the flaky test – Hermes (Family Planner)
  *
@@ -11,10 +14,10 @@
  * blocked on the user, else `●` while a turn runs — then the session, its agent
  * and, when it has a real name, that agent's machine.
  *
- * Browser-hosted only: Electron mirrors `document.title` into the native window
- * title, which is a separate decision. Unsent drafts never name the tab — their
- * text is composer content, and a title lands in browser history and synced
- * tab lists.
+ * The background attention flash is a browser-tab affordance and stays
+ * browser-only. Unsent drafts never name the title — their text is composer
+ * content, and a title lands in browser history, synced tab lists and OS
+ * window lists.
  */
 
 import { computed } from 'nanostores'
@@ -120,15 +123,19 @@ const $browserTabTitle = computed(
     browserTabTitle({ agent, caption, needsInput: attention.length > 0, unread, working: working.length > 0 })
 )
 
-/** Keep the tab title in step with session status. A no-op outside a browser
- *  host; returns the unsubscribe. */
+/** Keep the session-status title in step — the Webapp's tab and each native
+ *  window title. A no-op outside those hosts; returns the unsubscribe. */
 export function installBrowserTabTitle(): () => void {
-  if (typeof document === 'undefined' || !hostHas('tabTitleStatus')) {
+  if (typeof document === 'undefined' || (!hostHas('tabTitleStatus') && !hostHas('windowTitleStatus'))) {
     return () => {}
   }
 
   // A background attention flash alternates its text with the status title.
-  const $shown = computed([$browserTabTitle, $tabFlashText], (status, flash) => flash ?? status)
+  // It is a browser-tab affordance; the native window title carries the
+  // status title alone.
+  const $shown = hostHas('tabTitleStatus')
+    ? computed([$browserTabTitle, $tabFlashText], (status, flash) => flash ?? status)
+    : $browserTabTitle
 
   return $shown.subscribe(title => {
     if (document.title !== title) {

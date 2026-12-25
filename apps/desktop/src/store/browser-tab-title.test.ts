@@ -8,6 +8,7 @@ import type { SessionInfo } from '@/types/hermes'
 
 import { makeSessionInfo } from '../test/session-info'
 
+import { $tabFlashText } from './browser-tab-attention'
 import { $browserTabAgent, type BrowserTabStatus, browserTabTitle, installBrowserTabTitle } from './browser-tab-title'
 import { $connectionsRegistry } from './connection-registry-state'
 import { $selectedStoredSessionId, $sessions, $unreadFinishedSessionIds, setSessions } from './session'
@@ -39,6 +40,7 @@ function reset() {
   $sessionSeenCounts.set({})
   $unreadFinishedMarkers.set({})
   $unreadFinishedSessionIds.set([])
+  $tabFlashText.set(null)
   delete document.documentElement.dataset.hermesDesktopHost
   document.title = 'Hermes'
 }
@@ -172,12 +174,35 @@ describe('installBrowserTabTitle', () => {
     expect(document.title).toBe('Hermes')
   })
 
-  it('leaves the native window title alone', () => {
-    setSessions([row({ id: 's1', title: 'Fix login' })])
+  it('names the native window after the focused session, flash excluded', () => {
+    setSessions([row({ id: 's1', title: 'Fix login' }), row({ id: 's2', profile: 'writer', title: 'Draft essay' })])
     $selectedStoredSessionId.set('s1')
     uninstall = installBrowserTabTitle()
-    publishSessionState('r1', state('s1', { busy: true }))
 
-    expect(document.title).toBe('Hermes')
+    expect(document.title).toBe(tabTitle())
+
+    publishSessionState('r1', state('s1', { busy: true }))
+    expect(document.title).toBe(tabTitle({ working: true }))
+
+    // Another session blocks on an approval: the whole window needs the user.
+    publishSessionState('r2', state('s2', { busy: true, needsInput: true }))
+    expect(document.title).toBe(tabTitle({ needsInput: true, working: true }))
+
+    // The status-title flash is a browser-tab affordance: it never renames a
+    // native window (Electron flashes the taskbar button instead).
+    $tabFlashText.set('Approval needed')
+    expect(document.title).toBe(tabTitle({ needsInput: true, working: true }))
+    $tabFlashText.set(null)
+
+    // It finishes unwatched; the focused turn ends too, while being looked at.
+    publishSessionState('r2', state('s2'))
+    publishSessionState('r1', state('s1'))
+    expect(document.title).toBe(tabTitle({ unread: 1 }))
+
+    // Opening it reads it; a non-default profile names its owner.
+    $selectedStoredSessionId.set('s2')
+    $unreadFinishedSessionIds.set([])
+    expect(document.title.startsWith('Draft essay')).toBe(true)
+    expect(document.title).toContain('writer')
   })
 })

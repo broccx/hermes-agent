@@ -47,6 +47,7 @@ describe('hostHas', () => {
       expect(hostHas('clipboardIpc')).toBe(!state.browser)
       // A session token must never ride a URL in a browser tab.
       expect(hostHas('urlTokenAuth')).toBe(!state.browser)
+      expect(hostHas('windowTitleStatus')).toBe(!state.browser)
     })
   }
 

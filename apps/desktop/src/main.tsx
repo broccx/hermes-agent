@@ -69,7 +69,7 @@ installImeEscapeGuard()
 // theme's computed colors inlined; without this guard a dark-theme selection
 // pastes as near-white text into light-background targets.
 installSelectionCopyColorGuard()
-// Browser host only: the tab carries session status while the user is away, and the agent's avatar.
+// The tab or native window title carries session status while the user is away, and the agent's avatar.
 installBrowserTabTitle()
 installBrowserTabIcon()
 // One preferences store per machine, shared by native Desktop and its Webapp (#145213).
