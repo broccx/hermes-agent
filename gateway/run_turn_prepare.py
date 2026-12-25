@@ -937,7 +937,15 @@ class GatewayTurnPrepareMixin:
 
         # Keep human text separate from skills, sender metadata, and other model context.
         # With no text (e.g. voice-only), retain the existing enriched-message title fallback.
+        # A canned image caption ("What do you see in this image?" — written by a composer
+        # when an image is sent with no typed text) is UI scaffolding, not human text:
+        # honoring it as the override titled image-first sessions after the caption
+        # ("Describe contents of image") and hid the enriched message's vision note, the
+        # turn's only topical text. Fall back to the enriched message instead.
+        from agent.image_routing import is_placeholder_image_caption
         title_user_message = event.text or None
+        if title_user_message and is_placeholder_image_caption(title_user_message):
+            title_user_message = None
 
         # Auto-load bound skill(s) only on NEW sessions; ongoing ones carry the content in history.
         _auto = getattr(event, "auto_skill", None)

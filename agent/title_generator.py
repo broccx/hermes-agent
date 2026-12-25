@@ -51,6 +51,36 @@ MAX_TITLE_INPUT_CHARS = 1000
 _PASTE_PREVIEW_LABEL = "\n\nPasted content:\n"
 # Footers the @-reference expander appends below the typed text (agent/context_references.py).
 _CONTEXT_FOOTER_RE = re.compile(r"\n+--- (?:Context Warnings|Attached Context) ---\n.*", re.DOTALL)
+# Image-turn scaffolding. Shapes here: the gateway's vision note
+# (`[The user sent an image~ Here's what I can see: {description}]` + its
+# trailer, or a failure variant), the TUI sidecar's attach note, the persistence
+# markers a native image turn carries (`[Image attached at: …]` lines plus one
+# `[screenshot]` placeholder — the same suffix hydration.ts persistedImageRefs()
+# reads), `[image received]` (older gateways), and the surfaces' canned caption.
+# The note's DESCRIPTION is kept — for a caption-less image it is the turn's
+# only topical text; frames, trailers, markers and captions are machinery.
+_VISION_NOTE_SUCCESS_RE = re.compile(
+    r"\[The user (?:sent|attached) an image~? Here's what I can see:\n(.*?)\n?\]\s*"
+    r"\[If you need a closer look, use vision_analyze with image_url: [^\]]*\]",
+    re.DOTALL,
+)
+_TUI_ATTACH_NOTE_RE = re.compile(
+    r"\[The user attached an image: [^\]\n]*\]\n"
+    r"\[Examine it with the vision_analyze tool using image_url: [^\]]*\]",
+)
+_VISION_NOTE_FAILURE_RE = re.compile(
+    r"\[The user (?:sent|attached) an image but [^\]]*\]|"
+    r"\[An image was attached but no image source was available\.\]",
+    re.DOTALL,
+)
+_IMAGE_ATTACHED_MARKER_RE = re.compile(r"\[Image attached(?: at)?: [^\]\n]*\]")
+_IMAGE_PLACEHOLDER_MARKER_RE = re.compile(
+    r"\[(?:screenshot|image|attachment|file)\]|\[image received\]", re.IGNORECASE
+)
+# Mirrors agent.image_routing._DEFAULT_CAPTIONS (and the Desktop composer's
+# canned line, submit.ts): the caption written when an image is sent with no
+# typed text. UI scaffolding — never a title.
+_PLACEHOLDER_IMAGE_CAPTION_RE = re.compile(r"(?m)^[ \t]*What do you see in this image\?[ \t]*$")
 # Cap on the instant derived title; a raw fragment reads worse the longer it runs.
 MAX_DERIVED_TITLE_CHARS = 48
 # Answer-shaped guard: a tiny model sometimes answers instead of titling; longer is rejected, not truncated.
@@ -317,8 +347,26 @@ def _attachment_only_opener(message: str) -> bool:
     return not residual.strip()
 
 
+def _normalize_image_scaffolding(text: str) -> str:
+    """Fold image-turn scaffolding into the text worth titling.
+
+    The vision note's description is KEPT — for a caption-less image it is the
+    turn's only topical text — while its frame and trailer, the TUI attach note,
+    failure notes, attachment markers and the canned caption drop out. An opener
+    that reduces to nothing is refused upstream: an image drop is not a topic.
+    The marker set mirrors the desktop's attachmentTolerantUserText so both
+    surfaces agree on what is purely mechanical.
+    """
+    text = _VISION_NOTE_SUCCESS_RE.sub(r"\1", text)
+    text = _TUI_ATTACH_NOTE_RE.sub("", text)
+    text = _VISION_NOTE_FAILURE_RE.sub("", text)
+    text = _IMAGE_ATTACHED_MARKER_RE.sub("", text)
+    text = _IMAGE_PLACEHOLDER_MARKER_RE.sub("", text)
+    return _PLACEHOLDER_IMAGE_CAPTION_RE.sub("", text)
+
+
 def _summarize_user_message(user_message: str) -> str:
-    """Text worth titling: describe a ``/skill`` invocation (it embeds the whole skill body), then strip wrappers."""
+    """Text worth titling: describe a ``/skill`` invocation (it embeds the whole skill body), then strip wrappers and normalize image scaffolding."""
     if not user_message:
         return ""
     described = None
@@ -327,7 +375,7 @@ def _summarize_user_message(user_message: str) -> str:
         described = describe_skill_invocation(user_message)
     except Exception:
         logger.debug("Skill-scaffolding summary failed; titling raw", exc_info=True)
-    return strip_control_wrappers(user_message if described is None else described)
+    return _normalize_image_scaffolding(strip_control_wrappers(user_message if described is None else described))
 
 
 def build_title_input(user_message: str, title_preview: str | None = None) -> str:

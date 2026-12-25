@@ -703,6 +703,13 @@ _NATIVE_HINT_RE = re.compile(r"\[Image attached(?: at)?: ([^\n]+)\]")
 _DEFAULT_CAPTIONS = ("What do you see in this image?", "What's in this attachment?")
 
 
+def is_placeholder_image_caption(text: Optional[str]) -> bool:
+    """True when ``text`` is only a surface's canned image caption (the Desktop composer
+    writes "What do you see in this image?" when an image is sent with no typed text) —
+    UI scaffolding, not human text; title and preview decisions must not key on it."""
+    return (text or "").strip() in _DEFAULT_CAPTIONS
+
+
 def split_image_notes(text: str) -> tuple[str, list[str]]:
     """``(typed text, image paths)`` for a stored user prompt: the image notes a surface added for the model
     (leading vision descriptions or trailing ``[Image attached at: …]`` hints) removed, the images they name
@@ -721,4 +728,4 @@ def split_image_notes(text: str) -> tuple[str, list[str]]:
     return (rest, paths) if paths else (text, [])
 
 
-__all__ = ["build_native_content_parts", "decide_image_input_mode", "extract_image_refs", "split_image_notes"]
+__all__ = ["build_native_content_parts", "decide_image_input_mode", "extract_image_refs", "is_placeholder_image_caption", "split_image_notes"]

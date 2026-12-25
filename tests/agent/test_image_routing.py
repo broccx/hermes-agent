@@ -765,3 +765,18 @@ class TestClaudeOpusImageRoutingVariants:
         }
         with patch("agent.models_dev.fetch_models_dev", return_value={}):
             assert decide_image_input_mode("claude-oauth", "claude-opus-4-8", merged_cfg) == "text"
+
+
+class TestPlaceholderImageCaption:
+    """The canned caption a composer writes when an image is sent with no typed text is UI
+    scaffolding — the title override must skip it (gateway/run_turn_prepare.py) so the
+    enriched message's vision note, the turn's only topical text, drives the title."""
+
+    def test_canned_caption_is_recognized(self):
+        from agent.image_routing import is_placeholder_image_caption
+
+        assert is_placeholder_image_caption("What do you see in this image?") is True
+        assert is_placeholder_image_caption("  What do you see in this image?  ") is True
+        assert is_placeholder_image_caption("What do you see in this image? Also fix the header.") is False
+        assert is_placeholder_image_caption("") is False
+        assert is_placeholder_image_caption(None) is False

@@ -121,6 +121,64 @@ class TestGenerateTitle:
         assert is_titleable_user_message(msg) is True
         assert derive_title(msg) == "Review @file:notes.txt and fix the off-by-one"
 
+    def test_image_note_folds_into_its_description(self):
+        """The vision note is a frame around a description: frames, trailers and
+        the canned caption never name the session, while the description is kept —
+        for a caption-less image it is the turn's only topical text. Live
+        complaint behind this: image-first sessions were titled "Describe
+        contents of image", which says nothing about the session."""
+        note = (
+            "[The user sent an image~ Here's what I can see:\n"
+            "A desktop workspace with a window list.\n"
+            "]\n"
+            "[If you need a closer look, use vision_analyze with image_url: C:/cache/images/shot.png ~]"
+        )
+        scaffolded = note + "\n\nadd unique identifiers to the window list"
+
+        assert is_titleable_user_message(scaffolded) is True
+        titled = derive_title(scaffolded)
+        assert titled == "A desktop workspace with a window list."
+        assert "sent an image" not in titled
+
+        # Caption-less image turns still title from the description.
+        assert is_titleable_user_message(note) is True
+        assert derive_title(note) == "A desktop workspace with a window list."
+
+        # The canned caption (no note, no typed text) is not a topic.
+        assert is_titleable_user_message("What do you see in this image?") is False
+        assert derive_title("What do you see in this image?") is None
+
+    def test_image_attachment_markers_stay_out_of_titles(self):
+        """A native image turn persists `[Image attached at: …]` plus one
+        `[screenshot]` placeholder (hydration.ts reads the same suffix): with
+        typed text the markers strip away; markers alone are not a topic."""
+        with_text = (
+            "broker sweep check\n\n"
+            "[Image attached at: C:/cache/images/dashboard.png]\n[screenshot]"
+        )
+        assert is_titleable_user_message(with_text) is True
+        assert derive_title(with_text) == "broker sweep check"
+
+        markers_only = "\n\n[Image attached at: C:/cache/images/dashboard.png]\n[screenshot]"
+        assert is_titleable_user_message(markers_only) is False
+        assert derive_title(markers_only) is None
+
+    def test_vision_failure_note_is_also_machinery(self):
+        failed = (
+            "[The user sent an image but I couldn't quite see it this time (>_<) You can try "
+            "looking at it yourself with vision_analyze using image_url: C:/cache/images/x.jpg]"
+            "\n\n[image received]"
+        )
+        no_source = "[An image was attached but no image source was available.]"
+        tui_attach = (
+            "[The user attached an image: shot.png]\n"
+            "[Examine it with the vision_analyze tool using image_url: C:/cache/images/shot.png]"
+        )
+
+        for opener in (failed, no_source, tui_attach):
+            assert is_titleable_user_message(opener) is False
+            assert derive_title(opener) is None
+
     def test_title_input_budget_and_manual_attachments_stay_unread(self):
         title_input = build_title_input("Describe the release plan", "p" * MAX_TITLE_INPUT_CHARS)
 
